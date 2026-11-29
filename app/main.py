@@ -3,9 +3,14 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 import requests
 
+from pathlib import Path
+from fastapi.responses import FileResponse
+
 from app.confluence import create_handover, search_handovers, get_handover
 
 app = FastAPI(title="Handover App")
+STATIC = Path(__file__).parent / "static"
+
 
 
 class Handover(BaseModel):
@@ -14,6 +19,11 @@ class Handover(BaseModel):
     resolution: str
     date: str | None = None   # defaults to today
 
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(STATIC / "index.html")
 
 @app.post("/handover")
 def create(h: Handover):

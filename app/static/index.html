@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Handover</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 30px auto; padding: 0 12px; }
+    input, textarea { width: 100%; padding: 8px; margin: 4px 0 12px; box-sizing: border-box; }
+    button { padding: 8px 16px; }
+    .card { border: 1px solid #ccc; padding: 8px 12px; margin: 8px 0; border-radius: 6px; }
+    #msg { margin: 10px 0; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>New Handover</h1>
+  <label>ServiceNow Ticket</label>
+  <input id="ticket" placeholder="INC0012345">
+  <label>Summary</label>
+  <textarea id="summary" rows="3"></textarea>
+  <label>Resolution</label>
+  <textarea id="resolution" rows="3"></textarea>
+  <button onclick="save()">Save handover</button>
+  <div id="msg"></div>
+
+  <h1>Search</h1>
+  <input id="q" placeholder="ticket number or keyword">
+  <button onclick="search()">Search</button>
+  <div id="results"></div>
+
+<script>
+async function save() {
+  const body = {
+    ticket: ticket.value.trim(),
+    summary: summary.value,
+    resolution: resolution.value,
+  };
+  if (!body.ticket || !body.summary) { msg.textContent = "Ticket and summary are required"; return; }
+  const r = await fetch("/handover", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body),
+  });
+  const data = await r.json();
+  msg.textContent = r.ok ? "Saved. Page ID: " + data.id : "Error: " + (data.detail || r.status);
+}
+
+async function search() {
+  const term = q.value.trim();
+  // looks like a ticket number -> search by label, else text search
+  const param = /^[a-z]{3}\d+$/i.test(term) ? "label" : "q";
+  const r = await fetch("/handover?" + param + "=" + encodeURIComponent(term));
+  const items = await r.json();
+  results.innerHTML = "";
+  if (!items.length) { results.textContent = "No results"; return; }
+  for (const it of items) {
+    const div = document.createElement("div");
+    div.className = "card";
+    const a = document.createElement("a");
+    a.href = it.url; a.target = "_blank"; a.textContent = it.title;
+    div.appendChild(a);
+    results.appendChild(div);
+  }
+}
+</script>
+</body>
+</html>
