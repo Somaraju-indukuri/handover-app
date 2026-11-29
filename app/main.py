@@ -1,10 +1,12 @@
+import re
 from datetime import date
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-import requests
-
 from pathlib import Path
+from typing import Literal
+
+import requests
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, field_validator
 
 from app.confluence import create_handover, search_handovers, get_handover
 
@@ -12,24 +14,37 @@ app = FastAPI(title="Handover App")
 STATIC = Path(__file__).parent / "static"
 
 
-
 class Handover(BaseModel):
     ticket: str
     summary: str
-    resolution: str
-    date: str | None = None   # defaults to today
+    resolution: str = ""
+    pending: str = ""
+    application: str = ""
+    shift: Literal["Morning", "Evening", "Night"]
+    severity: Literal["P1", "P2", "P3", "P4"]
+    status: Literal["Resolved", "Pending", "Escalated"]
+    date: str | None = None
 
+    @field_validator("ticket")
+    @classmethod
+    def check_ticket(cls, v):
+        v = v.strip().upper()
+        if not re.fullmatch(r"[A-Z]{3,4}\d{5,10}", v):
+            raise ValueError("Ticket should look like INC0012345")
+        return v
 
 
 @app.get("/", include_in_schema=False)
 def index():
     return FileResponse(STATIC / "index.html")
 
+
 @app.post("/handover")
 def create(h: Handover):
-    d = h.date or date.today().isoformat()
+    data = h.model_dump()
+    data["date"] = h.date or date.today().isoformat()
     try:
-        page_id = create_handover(h.ticket, h.summary, h.resolution, d)
+        page_id = create_handover(data)
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code == 400:
             raise HTTPException(409, "A handover with this date and ticket already exists")
