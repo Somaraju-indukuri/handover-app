@@ -6,32 +6,61 @@ from typing import Literal
 import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, model_validator
 
-from app.confluence import create_handover, search_handovers, get_handover
+from app.confluence import (SHIFTS, Conflict, get_shift, save_shift,
+                            search_handovers, get_handover)
 
 app = FastAPI(title="Handover App")
 STATIC = Path(__file__).parent / "static"
 
 
-class Handover(BaseModel):
-    ticket: str
-    summary: str
-    resolution: str = ""
-    pending: str = ""
-    application: str = ""
-    shift: Literal["Morning", "Evening", "Night"]
-    severity: Literal["P1", "P2", "P3", "P4"]
-    status: Literal["Resolved", "Pending", "Escalated"]
-    date: str | None = None
+class Row(BaseModel):
+    priority: Literal["P1", "P2", "P3", "P4"]
+    incident: str
+    status: str
+    next_action: str = ""
+    state: Literal["open", "resolved"] = "open"
+    root_cause: str = ""
+    fix: str = ""
 
-    @field_validator("ticket")
+    @field_validator("incident")
     @classmethod
-    def check_ticket(cls, v):
+    def check_incident(cls, v):
         v = v.strip().upper()
         if not re.fullmatch(r"[A-Z]{3,4}\d{5,10}", v):
-            raise ValueError("Ticket should look like INC0012345")
+            raise ValueError("Incident number should look like INC0012345")
         return v
+
+    @model_validator(mode="after")
+    def need_resolution(self):
+        if self.state == "resolved" and not (self.root_cause.strip() and self.fix.strip()):
+            raise ValueError("Root cause and fix are required when resolving")
+        return self
+
+
+class ShiftIn(BaseModel):
+    rows: list[Row]
+
+    @model_validator(mode="after")
+    def no_duplicates(self):
+        nums = [r.incident for r in self.rows]
+        if len(nums) != len(set(nums)):
+            raise ValueError("Same incident number appears twice in this shift")
+        return self
+
+
+def _day(s):
+    try:
+        return date.fromisoformat(s)
+    except ValueError:
+        raise HTTPException(422, "Date must be YYYY-MM-DD")
+
+
+def _shift(s):
+    if s not in SHIFTS:
+        raise HTTPException(422, f"Shift must be one of {SHIFTS}")
+    return s
 
 
 @app.get("/", include_in_schema=False)
@@ -39,17 +68,23 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
-@app.post("/handover")
-def create(h: Handover):
-    data = h.model_dump()
-    data["date"] = h.date or date.today().isoformat()
+@app.get("/shift/{day}/{shift}")
+def read_shift(day: str, shift: str):
     try:
-        page_id = create_handover(data)
-    except requests.HTTPError as e:
-        if e.response is not None and e.response.status_code == 400:
-            raise HTTPException(409, "A handover with this date and ticket already exists")
+        return get_shift(_day(day), _shift(shift))
+    except requests.HTTPError:
         raise HTTPException(502, "Confluence error")
-    return {"id": page_id}
+
+
+@app.put("/shift/{day}/{shift}")
+def write_shift(day: str, shift: str, body: ShiftIn):
+    try:
+        save_shift(_day(day), _shift(shift), [r.model_dump() for r in body.rows])
+    except Conflict:
+        raise HTTPException(409, "Someone else saved at the same time, reload and try again")
+    except requests.HTTPError:
+        raise HTTPException(502, "Confluence error")
+    return {"ok": True}
 
 
 @app.get("/handover")
