@@ -1,74 +1,123 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shift Handover</title>
   <style>
-    body { font-family: sans-serif; max-width: 1150px; margin: 30px auto; padding: 0 12px; }
+    :root { --bg:#f4f5f7; --line:#dfe1e6; --text:#172b4d; --muted:#6b778c; --blue:#0052cc; --green:#e3fcef; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text);
+           font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
+    header { background: var(--blue); color: #fff; padding: 14px 24px; font-size: 18px; font-weight: 600; }
+    main { max-width: 1200px; margin: 20px auto; padding: 0 16px; }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+    h2 { margin: 0 0 12px; font-size: 16px; }
     .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border: 1px solid #ccc; padding: 6px; vertical-align: top; text-align: left; }
-    th { background: #f3f3f3; }
-    input, textarea, select { width: 100%; padding: 6px; box-sizing: border-box; font-family: inherit; }
-    button { padding: 7px 14px; cursor: pointer; }
-    tr.resolved td { background: #eef8ee; }
-    td.actions { white-space: nowrap; width: 1%; }
-    td.actions button { display: block; margin-bottom: 4px; width: 100%; }
-    #note { color: #8a5a00; margin: 8px 0; }
-    #msg { margin: 10px 0; font-weight: bold; }
-    #msg.err { color: #b00020; }
-    .card { border: 1px solid #ccc; padding: 8px 12px; margin: 8px 0; border-radius: 6px; }
-    .card p { margin: 6px 0 0; color: #444; font-size: 14px; }
-    .resbox label { display: block; font-weight: bold; margin-top: 4px; }
+    .bar label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+    .spacer { flex: 1; }
+    .wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 900px; }
+    th { background: #fafbfc; color: var(--muted); font-size: 12px; text-transform: uppercase; text-align: left; }
+    th, td { border: 1px solid var(--line); padding: 6px; vertical-align: top; }
+    input, textarea, select { width: 100%; padding: 6px 8px; border: 1px solid #c1c7d0; border-radius: 4px;
+                              font: inherit; background: #fff; }
+    input:focus, textarea:focus, select:focus { outline: 2px solid #4c9aff; border-color: transparent; }
+    textarea { resize: vertical; }
+    button { padding: 7px 14px; border: 1px solid #c1c7d0; border-radius: 4px; background: #fff;
+             font: inherit; cursor: pointer; }
+    button:hover { background: #f4f5f7; }
+    button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+    button.primary:hover { background: #0747a6; }
+    td.actions { width: 1%; white-space: nowrap; }
+    td.actions button { display: block; width: 100%; margin-bottom: 4px; padding: 4px 10px; }
+    tr.p1 td:first-child { border-left: 4px solid #de350b; }
+    tr.p2 td:first-child { border-left: 4px solid #ff8b00; }
+    tr.p3 td:first-child { border-left: 4px solid #0065ff; }
+    tr.p4 td:first-child { border-left: 4px solid #8993a4; }
+    tr.resolved td { background: var(--green); }
+    .resbox label { display: block; font-weight: 600; margin: 6px 0 2px; }
+    #note { background: #fffae6; border: 1px solid #ffe380; border-radius: 4px; padding: 8px 12px; margin-bottom: 12px; }
+    #note:empty { display: none; }
+    #msg { font-weight: 600; margin-bottom: 8px; min-height: 20px; }
+    #msg.err { color: #de350b; }
+    #msg.ok { color: #006644; }
+    #dirty { color: #ff8b00; font-weight: 600; display: none; }
+    .muted { color: var(--muted); }
+    .empty { text-align: center; color: var(--muted); padding: 24px; }
+    .result { border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; margin-bottom: 10px; }
+    .rhead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+    .badge { color: #fff; border-radius: 3px; padding: 1px 7px; font-size: 12px; font-weight: 700; }
+    .badge.p1 { background: #de350b; } .badge.p2 { background: #ff8b00; }
+    .badge.p3 { background: #0065ff; } .badge.p4 { background: #8993a4; }
+    .tag { border-radius: 3px; padding: 1px 7px; font-size: 12px; font-weight: 600; }
+    .tag.ok { background: #abf5d1; color: #006644; }
+    .tag.open { background: #deebff; color: #0747a6; }
+    .line { margin: 3px 0; }
+    .line b { color: var(--muted); font-weight: 600; }
+    .result a { color: var(--blue); text-decoration: none; }
   </style>
 </head>
 <body>
-  <h1>Shift Handover</h1>
+  <header>Shift Handover</header>
+  <main>
 
-  <div class="bar">
-    <label>Date <input type="date" id="day" style="width:auto" onchange="load()"></label>
-    <label>Shift
-      <select id="shift" style="width:auto" onchange="load()">
-        <option>Morning</option>
-        <option>Afternoon</option>
-        <option>Night</option>
-      </select>
-    </label>
-    <button onclick="addRow()">+ Add incident</button>
-    <button onclick="save()"><b>Save</b></button>
-  </div>
+    <div class="panel">
+      <div class="bar">
+        <label>Date <input type="date" id="day" style="width:auto" onchange="load()"></label>
+        <label>Shift
+          <select id="shift" style="width:auto" onchange="load()">
+            <option>Morning</option><option>Afternoon</option><option>Night</option>
+          </select>
+        </label>
+        <span id="count" class="muted"></span>
+        <span class="spacer"></span>
+        <span id="dirty">Unsaved changes</span>
+        <button onclick="addRow()">+ Add incident</button>
+        <button class="primary" onclick="save()">Save (Ctrl+S)</button>
+      </div>
 
-  <div id="note"></div>
-  <div id="msg"></div>
-  <datalist id="services"></datalist>
+      <div id="note"></div>
+      <div id="msg"></div>
+      <datalist id="services"></datalist>
 
-  <table>
-    <thead>
-      <tr>
-        <th style="width:80px">Priority</th>
-        <th style="width:140px">Incident Number</th>
-        <th style="width:160px">Configuration Item</th>
-        <th>Current Status</th>
-        <th>Next Action</th>
-        <th style="width:130px">Assigned To</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody id="tbody"></tbody>
-  </table>
+      <div class="wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:80px">Priority</th>
+              <th style="width:140px">Incident</th>
+              <th style="width:160px">Configuration Item</th>
+              <th>Current Status</th>
+              <th>Next Action</th>
+              <th style="width:130px">Assigned To</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div id="empty" class="empty" style="display:none">No incidents for this shift. Click "+ Add incident".</div>
+    </div>
 
-  <h1 style="margin-top:40px">Search history</h1>
-  <div class="bar">
-    <input id="q" placeholder="incident number, service name or keyword" style="max-width:400px">
-    <button onclick="search()">Search</button>
-  </div>
-  <div id="results"></div>
+    <div class="panel">
+      <h2>Search history</h2>
+      <div class="bar">
+        <input id="q" placeholder="Incident number, service name, person or keyword" style="max-width:480px">
+        <button class="primary" onclick="search()">Search</button>
+      </div>
+      <div id="results"></div>
+    </div>
+
+  </main>
 
 <script>
 const $ = id => document.getElementById(id);
 let rows = [];
+let dirty = false;
+let current = {day: "", shift: ""};
 
-// Put your real service names from SSD here, so people pick the same spelling every time.
+// Put your real service names from SSD here so everyone uses the same spelling.
 // Example: ["Payment Gateway", "Member Portal", "Claims API"]
 const SERVICES = [];
 SERVICES.forEach(s => $("services").append(new Option(s)));
@@ -80,9 +129,19 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
-function setMsg(text, isErr = false) {
+function setMsg(text, kind = "") {
   $("msg").textContent = text;
-  $("msg").className = isErr ? "err" : "";
+  $("msg").className = kind;
+}
+
+function markDirty() {
+  dirty = true;
+  $("dirty").style.display = "inline";
+}
+
+function clearDirty() {
+  dirty = false;
+  $("dirty").style.display = "none";
 }
 
 // Change these hours to match your real shift timings
@@ -93,12 +152,24 @@ function guessShift() {
   return "Night";
 }
 
+function fmtDate(iso) {
+  return new Date(iso + "T00:00:00").toLocaleDateString("en-GB",
+    {day: "numeric", month: "short", year: "numeric"});
+}
+
 async function load() {
+  if (dirty && !confirm("You have unsaved changes. Discard them?")) {
+    $("day").value = current.day;
+    $("shift").value = current.shift;
+    return;
+  }
   setMsg("");
   const r = await fetch(`/shift/${$("day").value}/${$("shift").value}`);
-  if (!r.ok) { setMsg("Could not load (" + r.status + ")", true); return; }
+  if (!r.ok) { setMsg("Could not load (" + r.status + ")", "err"); return; }
   const data = await r.json();
-  rows = data.rows.map(x => ({ci: "", assignee: "", ...x}));   // old rows may lack the new fields
+  rows = data.rows.map(x => ({ci: "", assignee: "", ...x}));   // old rows may lack new fields
+  current = {day: $("day").value, shift: $("shift").value};
+  clearDirty();
   $("note").textContent = data.carried
     ? "Not saved yet for this shift. Open incidents from the previous shift are filled in. Update the assignee if it changed, then click Save."
     : "";
@@ -108,17 +179,23 @@ async function load() {
 function addRow() {
   rows.push({priority: "P3", incident: "", ci: "", status: "", next_action: "",
              assignee: "", state: "open", root_cause: "", fix: ""});
+  markDirty();
   render();
 }
 
 function render() {
   const tb = $("tbody");
   tb.replaceChildren();
+  $("empty").style.display = rows.length ? "none" : "block";
+  const open = rows.filter(r => r.state !== "resolved").length;
+  $("count").textContent = rows.length ? `${open} open, ${rows.length - open} resolved` : "";
+
   rows.forEach((r, i) => {
     const resolved = r.state === "resolved";
-    const tr = el("tr", {className: resolved ? "resolved" : ""});
+    const tr = el("tr", {className: r.priority.toLowerCase() + (resolved ? " resolved" : "")});
 
-    const pri = el("select", {onchange: e => r.priority = e.target.value});
+    const pri = el("select", {onchange: e => { r.priority = e.target.value; tr.className =
+      r.priority.toLowerCase() + (r.state === "resolved" ? " resolved" : ""); }});
     ["P1", "P2", "P3", "P4"].forEach(p => {
       const o = el("option", {textContent: p});
       if (p === r.priority) o.selected = true;
@@ -138,15 +215,11 @@ function render() {
                              oninput: e => r.assignee = e.target.value});
 
     const actions = el("td", {className: "actions"});
-    if (resolved) {
-      actions.append(el("button", {textContent: "Reopen",
-        onclick: () => { r.state = "open"; render(); }}));
-    } else {
-      actions.append(el("button", {textContent: "Resolve",
-        onclick: () => { r.state = "resolved"; render(); }}));
-    }
+    actions.append(el("button", {
+      textContent: resolved ? "Reopen" : "Resolve",
+      onclick: () => { r.state = resolved ? "open" : "resolved"; markDirty(); render(); }}));
     actions.append(el("button", {textContent: "Delete",
-      onclick: () => { rows.splice(i, 1); render(); }}));
+      onclick: () => { rows.splice(i, 1); markDirty(); render(); }}));
 
     tr.append(el("td", {}, pri), el("td", {}, inc), el("td", {}, ci),
               el("td", {}, st), el("td", {}, na), el("td", {}, asg), actions);
@@ -154,12 +227,11 @@ function render() {
 
     if (resolved) {
       const box = el("div", {className: "resbox"});
-      const rc = el("textarea", {value: r.root_cause, rows: 2,
-                                 oninput: e => r.root_cause = e.target.value});
-      const fx = el("textarea", {value: r.fix, rows: 2,
-                                 oninput: e => r.fix = e.target.value});
-      box.append(el("label", {textContent: "Root cause"}), rc,
-                 el("label", {textContent: "Fix steps"}), fx);
+      box.append(
+        el("label", {textContent: "Root cause"}),
+        el("textarea", {value: r.root_cause, rows: 2, oninput: e => r.root_cause = e.target.value}),
+        el("label", {textContent: "Fix steps"}),
+        el("textarea", {value: r.fix, rows: 2, oninput: e => r.fix = e.target.value}));
       const tr2 = el("tr", {className: "resolved"});
       tr2.append(el("td"), el("td", {colSpan: 6}, box));
       tb.append(tr2);
@@ -174,9 +246,10 @@ async function save() {
     r.assignee = r.assignee.trim();
   }
   if (rows.some(r => !r.incident || !r.ci || !r.status.trim() || !r.assignee)) {
-    setMsg("Every row needs incident number, configuration item, current status and assignee", true);
+    setMsg("Every row needs incident number, configuration item, current status and assignee", "err");
     return;
   }
+  setMsg("Saving...");
   const r = await fetch(`/shift/${$("day").value}/${$("shift").value}`, {
     method: "PUT",
     headers: {"Content-Type": "application/json"},
@@ -184,34 +257,69 @@ async function save() {
   });
   const data = await r.json();
   if (r.ok) {
-    setMsg("Saved.");
+    setMsg("Saved.", "ok");
     $("note").textContent = "";
+    clearDirty();
   } else if (r.status === 422 && Array.isArray(data.detail)) {
     const d = data.detail[0];
     const i = d.loc.indexOf("rows");
     const rowNo = (i >= 0 && typeof d.loc[i + 1] === "number") ? "Row " + (d.loc[i + 1] + 1) + ": " : "";
-    setMsg(rowNo + d.msg.replace("Value error, ", ""), true);
+    setMsg(rowNo + d.msg.replace("Value error, ", ""), "err");
   } else {
-    setMsg("Error: " + (data.detail || r.status), true);
+    setMsg("Error: " + (data.detail || r.status), "err");
   }
+}
+
+function line(label, text) {
+  if (!text) return null;
+  const d = el("div", {className: "line"});
+  d.append(el("b", {textContent: label + ": "}), document.createTextNode(text));
+  return d;
+}
+
+function resultCard(it) {
+  const card = el("div", {className: "result"});
+  const head = el("div", {className: "rhead"});
+  head.append(
+    el("span", {className: "badge " + it.priority.toLowerCase(), textContent: it.priority}),
+    el("strong", {textContent: it.incident}),
+    el("span", {textContent: it.ci}),
+    el("span", {className: "tag " + (it.state === "resolved" ? "ok" : "open"),
+                textContent: it.state === "resolved" ? "Resolved" : "Open"}));
+  card.append(head);
+  card.append(el("div", {className: "muted",
+    textContent: `${fmtDate(it.day)} · ${it.shift} · Assigned to ${it.assignee || "-"}`}));
+  [line("Status", it.status), line("Next action", it.next_action),
+   line("Root cause", it.root_cause), line("Fix", it.fix)]
+    .filter(Boolean).forEach(x => card.append(x));
+  card.append(el("a", {href: it.url, target: "_blank", textContent: "Open Confluence page"}));
+  return card;
 }
 
 async function search() {
   const results = $("results");
   const term = $("q").value.trim();
   if (!term) return;
-  const param = /^[a-z]{3,4}\d+$/i.test(term) ? "label" : "q";
-  const r = await fetch("/handover?" + param + "=" + encodeURIComponent(term));
+  results.replaceChildren(el("div", {className: "empty", textContent: "Searching..."}));
+  const r = await fetch("/search?q=" + encodeURIComponent(term));
+  if (!r.ok) { results.replaceChildren(el("div", {className: "empty", textContent: "Search failed (" + r.status + ")"})); return; }
   const items = await r.json();
   results.replaceChildren();
-  if (!items.length) { results.textContent = "No results"; return; }
-  for (const it of items) {
-    const div = el("div", {className: "card"});
-    div.append(el("a", {href: it.url, target: "_blank", textContent: it.title}));
-    div.append(el("p", {textContent: it.preview}));
-    results.append(div);
+  if (!items.length) {
+    results.append(el("div", {className: "empty",
+      textContent: "No results. New pages can take a few seconds to become searchable."}));
+    return;
   }
+  items.forEach(it => results.append(resultCard(it)));
 }
+
+$("tbody").addEventListener("input", markDirty);
+$("tbody").addEventListener("change", markDirty);
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") search(); });
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+});
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 $("day").value = new Date().toLocaleDateString("en-CA");  // local date as YYYY-MM-DD
 $("shift").value = guessShift();

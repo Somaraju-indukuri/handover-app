@@ -1,6 +1,8 @@
 import os, re, html, requests
 from datetime import date, timedelta
 
+from concurrent.futures import ThreadPoolExecutor
+
 BASE = os.environ["CONF_URL"]
 AUTH = (os.environ["CONF_EMAIL"], os.environ["CONF_TOKEN"])
 SPACE = os.environ["CONF_SPACE"]
@@ -209,3 +211,59 @@ def get_handover(page_id):
                      params={"expand": "body.storage,metadata.labels"}, auth=AUTH)
     r.raise_for_status()
     return r.json()
+
+def search_incidents(term, max_pages=60):
+    """Search day pages, then return the matching incident rows, newest first."""
+    term = term.strip()
+    words = [w.lower() for w in term.split()]
+    if not words:
+        return []
+
+    clauses = [f"ancestor = {PARENT}", "type = page", 'label = "handover-day"']
+    if re.fullmatch(r"[A-Za-z]{3,4}\d{5,10}", term):
+        clauses.append(f'label = "{_label(term)}"')
+    else:
+        longest = re.sub(r"[^\w-]", " ", max(words, key=len)).strip()
+        if not longest:
+            return []
+        clauses.append(f'text ~ "{longest}*"')
+    cql = " and ".join(clauses) + " order by created desc"
+
+    r = requests.get(f"{BASE}/rest/api/content/search",
+                     params={"cql": cql, "limit": max_pages}, auth=AUTH)
+    r.raise_for_status()
+    pages = r.json()["results"]
+
+    def fetch(p):
+        data, _ = _get_data(p["id"])
+        return p, data
+
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        loaded = list(ex.map(fetch, pages))
+
+    out = []
+    for p, data in loaded:
+        if not data:
+            continue
+        entries = {}   # incident -> its entries across shifts, in shift order
+        for s in SHIFTS:
+            for row in data["shifts"].get(s) or []:
+                entries.setdefault(row["incident"], []).append((s, row))
+        for history in entries.values():
+            hay = " ".join(
+                str(row.get(k, "")) for _, row in history for k in
+                ("incident", "ci", "status", "next_action", "assignee", "root_cause", "fix")
+            ).lower()
+            if not all(w in hay for w in words):
+                continue
+            s, row = history[-1]          # show the latest entry of that day
+            row = dict(row)
+            for k in ("ci", "assignee"):  # fill blanks from earlier entries
+                if not row.get(k):
+                    row[k] = next((r.get(k) for _, r in reversed(history) if r.get(k)), "")
+            out.append({"day": data["date"], "shift": s,
+                        "url": BASE + p["_links"]["webui"], **row})
+
+    out.sort(key=lambda x: (x["day"], SHIFTS.index(x["shift"])), reverse=True)
+    
+    return out

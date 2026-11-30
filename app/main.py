@@ -2,6 +2,8 @@ import re
 from datetime import date
 from pathlib import Path
 from typing import Literal
+from app.confluence import (SHIFTS, Conflict, get_shift, save_shift,
+                            search_handovers, search_incidents, get_handover)
 
 import requests
 from fastapi import FastAPI, HTTPException
@@ -100,3 +102,14 @@ def search(q: str | None = None, label: str | None = None):
 @app.get("/handover/{page_id}")
 def read(page_id: str):
     return get_handover(page_id)
+
+@app.get("/search")
+def search_incident_rows(q: str):
+    try:
+        return search_incidents(q)
+    except requests.HTTPError:
+        raise HTTPException(502, "Confluence error")
+
+@app.get("/tesing")
+def hello_func():
+    return "Hello Man Its Working"
