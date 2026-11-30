@@ -2,121 +2,220 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Handover</title>
+  <title>Shift Handover</title>
   <style>
-    body { font-family: sans-serif; max-width: 700px; margin: 30px auto; padding: 0 12px; }
-    input, textarea, select { width: 100%; padding: 8px; margin: 4px 0 12px; box-sizing: border-box; }
-    button { padding: 8px 16px; }
+    body { font-family: sans-serif; max-width: 1150px; margin: 30px auto; padding: 0 12px; }
+    .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #ccc; padding: 6px; vertical-align: top; text-align: left; }
+    th { background: #f3f3f3; }
+    input, textarea, select { width: 100%; padding: 6px; box-sizing: border-box; font-family: inherit; }
+    button { padding: 7px 14px; cursor: pointer; }
+    tr.resolved td { background: #eef8ee; }
+    td.actions { white-space: nowrap; width: 1%; }
+    td.actions button { display: block; margin-bottom: 4px; width: 100%; }
+    #note { color: #8a5a00; margin: 8px 0; }
+    #msg { margin: 10px 0; font-weight: bold; }
+    #msg.err { color: #b00020; }
     .card { border: 1px solid #ccc; padding: 8px 12px; margin: 8px 0; border-radius: 6px; }
     .card p { margin: 6px 0 0; color: #444; font-size: 14px; }
-    #msg { margin: 10px 0; font-weight: bold; }
+    .resbox label { display: block; font-weight: bold; margin-top: 4px; }
   </style>
 </head>
 <body>
-  <h1>New Handover</h1>
+  <h1>Shift Handover</h1>
 
-  <label>ServiceNow Ticket</label>
-  <input id="ticket" placeholder="INC0012345">
+  <div class="bar">
+    <label>Date <input type="date" id="day" style="width:auto" onchange="load()"></label>
+    <label>Shift
+      <select id="shift" style="width:auto" onchange="load()">
+        <option>Morning</option>
+        <option>Afternoon</option>
+        <option>Night</option>
+      </select>
+    </label>
+    <button onclick="addRow()">+ Add incident</button>
+    <button onclick="save()"><b>Save</b></button>
+  </div>
 
-  <label>Application</label>
-  <input id="application" placeholder="e.g. Grafana, Splunk">
-
-  <label>Shift</label>
-  <select id="shift">
-    <option>Morning</option>
-    <option>Evening</option>
-    <option>Night</option>
-  </select>
-
-  <label>Severity</label>
-  <select id="severity">
-    <option>P1</option>
-    <option>P2</option>
-    <option selected>P3</option>
-    <option>P4</option>
-  </select>
-
-  <label>Status</label>
-  <select id="status">
-    <option>Resolved</option>
-    <option>Pending</option>
-    <option>Escalated</option>
-  </select>
-
-  <label>Summary</label>
-  <textarea id="summary" rows="3"></textarea>
-
-  <label>Resolution</label>
-  <textarea id="resolution" rows="3"></textarea>
-
-  <label>Pending items</label>
-  <textarea id="pending" rows="2"></textarea>
-
-  <button onclick="save()">Save handover</button>
+  <div id="note"></div>
   <div id="msg"></div>
+  <datalist id="services"></datalist>
 
-  <h1>Search</h1>
-  <input id="q" placeholder="ticket number or keyword">
-  <button onclick="search()">Search</button>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:80px">Priority</th>
+        <th style="width:140px">Incident Number</th>
+        <th style="width:160px">Configuration Item</th>
+        <th>Current Status</th>
+        <th>Next Action</th>
+        <th style="width:130px">Assigned To</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+  <h1 style="margin-top:40px">Search history</h1>
+  <div class="bar">
+    <input id="q" placeholder="incident number, service name or keyword" style="max-width:400px">
+    <button onclick="search()">Search</button>
+  </div>
   <div id="results"></div>
 
 <script>
-const v = id => document.getElementById(id).value;
+const $ = id => document.getElementById(id);
+let rows = [];
+
+// Put your real service names from SSD here, so people pick the same spelling every time.
+// Example: ["Payment Gateway", "Member Portal", "Claims API"]
+const SERVICES = [];
+SERVICES.forEach(s => $("services").append(new Option(s)));
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  kids.forEach(k => e.append(k));
+  return e;
+}
+
+function setMsg(text, isErr = false) {
+  $("msg").textContent = text;
+  $("msg").className = isErr ? "err" : "";
+}
+
+// Change these hours to match your real shift timings
+function guessShift() {
+  const h = new Date().getHours();
+  if (h >= 6 && h < 14) return "Morning";
+  if (h >= 14 && h < 22) return "Afternoon";
+  return "Night";
+}
+
+async function load() {
+  setMsg("");
+  const r = await fetch(`/shift/${$("day").value}/${$("shift").value}`);
+  if (!r.ok) { setMsg("Could not load (" + r.status + ")", true); return; }
+  const data = await r.json();
+  rows = data.rows.map(x => ({ci: "", assignee: "", ...x}));   // old rows may lack the new fields
+  $("note").textContent = data.carried
+    ? "Not saved yet for this shift. Open incidents from the previous shift are filled in. Update the assignee if it changed, then click Save."
+    : "";
+  render();
+}
+
+function addRow() {
+  rows.push({priority: "P3", incident: "", ci: "", status: "", next_action: "",
+             assignee: "", state: "open", root_cause: "", fix: ""});
+  render();
+}
+
+function render() {
+  const tb = $("tbody");
+  tb.replaceChildren();
+  rows.forEach((r, i) => {
+    const resolved = r.state === "resolved";
+    const tr = el("tr", {className: resolved ? "resolved" : ""});
+
+    const pri = el("select", {onchange: e => r.priority = e.target.value});
+    ["P1", "P2", "P3", "P4"].forEach(p => {
+      const o = el("option", {textContent: p});
+      if (p === r.priority) o.selected = true;
+      pri.append(o);
+    });
+
+    const inc = el("input", {value: r.incident, placeholder: "INC0012345",
+                             oninput: e => r.incident = e.target.value});
+    const ci = el("input", {value: r.ci, placeholder: "Service name",
+                            oninput: e => r.ci = e.target.value});
+    ci.setAttribute("list", "services");
+    const st = el("textarea", {value: r.status, rows: 2,
+                               oninput: e => r.status = e.target.value});
+    const na = el("textarea", {value: r.next_action, rows: 2,
+                               oninput: e => r.next_action = e.target.value});
+    const asg = el("input", {value: r.assignee, placeholder: "Name",
+                             oninput: e => r.assignee = e.target.value});
+
+    const actions = el("td", {className: "actions"});
+    if (resolved) {
+      actions.append(el("button", {textContent: "Reopen",
+        onclick: () => { r.state = "open"; render(); }}));
+    } else {
+      actions.append(el("button", {textContent: "Resolve",
+        onclick: () => { r.state = "resolved"; render(); }}));
+    }
+    actions.append(el("button", {textContent: "Delete",
+      onclick: () => { rows.splice(i, 1); render(); }}));
+
+    tr.append(el("td", {}, pri), el("td", {}, inc), el("td", {}, ci),
+              el("td", {}, st), el("td", {}, na), el("td", {}, asg), actions);
+    tb.append(tr);
+
+    if (resolved) {
+      const box = el("div", {className: "resbox"});
+      const rc = el("textarea", {value: r.root_cause, rows: 2,
+                                 oninput: e => r.root_cause = e.target.value});
+      const fx = el("textarea", {value: r.fix, rows: 2,
+                                 oninput: e => r.fix = e.target.value});
+      box.append(el("label", {textContent: "Root cause"}), rc,
+                 el("label", {textContent: "Fix steps"}), fx);
+      const tr2 = el("tr", {className: "resolved"});
+      tr2.append(el("td"), el("td", {colSpan: 6}, box));
+      tb.append(tr2);
+    }
+  });
+}
 
 async function save() {
-  const msg = document.getElementById("msg");
-  const body = {
-    ticket: v("ticket").trim(),
-    summary: v("summary"),
-    resolution: v("resolution"),
-    pending: v("pending"),
-    application: v("application").trim(),
-    shift: v("shift"),
-    severity: v("severity"),
-    status: v("status"),
-  };
-  if (!body.ticket || !body.summary) {
-    msg.textContent = "Ticket and summary are required";
+  for (const r of rows) {
+    r.incident = r.incident.trim();
+    r.ci = r.ci.trim();
+    r.assignee = r.assignee.trim();
+  }
+  if (rows.some(r => !r.incident || !r.ci || !r.status.trim() || !r.assignee)) {
+    setMsg("Every row needs incident number, configuration item, current status and assignee", true);
     return;
   }
-  const r = await fetch("/handover", {
-    method: "POST",
+  const r = await fetch(`/shift/${$("day").value}/${$("shift").value}`, {
+    method: "PUT",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(body),
+    body: JSON.stringify({rows}),
   });
   const data = await r.json();
-  if (r.ok) msg.textContent = "Saved. Page ID: " + data.id;
-  else if (r.status === 422) msg.textContent = "Invalid input: " + data.detail[0].msg;
-  else msg.textContent = "Error: " + (data.detail || r.status);
+  if (r.ok) {
+    setMsg("Saved.");
+    $("note").textContent = "";
+  } else if (r.status === 422 && Array.isArray(data.detail)) {
+    const d = data.detail[0];
+    const i = d.loc.indexOf("rows");
+    const rowNo = (i >= 0 && typeof d.loc[i + 1] === "number") ? "Row " + (d.loc[i + 1] + 1) + ": " : "";
+    setMsg(rowNo + d.msg.replace("Value error, ", ""), true);
+  } else {
+    setMsg("Error: " + (data.detail || r.status), true);
+  }
 }
 
 async function search() {
-  const results = document.getElementById("results");
-  const term = v("q").trim();
+  const results = $("results");
+  const term = $("q").value.trim();
   if (!term) return;
-  // looks like a ticket number -> search by label, else text search
   const param = /^[a-z]{3,4}\d+$/i.test(term) ? "label" : "q";
   const r = await fetch("/handover?" + param + "=" + encodeURIComponent(term));
   const items = await r.json();
-  results.innerHTML = "";
+  results.replaceChildren();
   if (!items.length) { results.textContent = "No results"; return; }
   for (const it of items) {
-    const div = document.createElement("div");
-    div.className = "card";
-
-    const a = document.createElement("a");
-    a.href = it.url;
-    a.target = "_blank";
-    a.textContent = it.title;
-    div.appendChild(a);
-
-    const p = document.createElement("p");
-    p.textContent = it.preview;
-    div.appendChild(p);
-
-    results.appendChild(div);
+    const div = el("div", {className: "card"});
+    div.append(el("a", {href: it.url, target: "_blank", textContent: it.title}));
+    div.append(el("p", {textContent: it.preview}));
+    results.append(div);
   }
 }
+
+$("day").value = new Date().toLocaleDateString("en-CA");  // local date as YYYY-MM-DD
+$("shift").value = guessShift();
+load();
 </script>
 </body>
 </html>

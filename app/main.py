@@ -18,8 +18,10 @@ STATIC = Path(__file__).parent / "static"
 class Row(BaseModel):
     priority: Literal["P1", "P2", "P3", "P4"]
     incident: str
+    ci: str = ""
     status: str
     next_action: str = ""
+    assignee: str = ""
     state: Literal["open", "resolved"] = "open"
     root_cause: str = ""
     fix: str = ""
@@ -33,11 +35,14 @@ class Row(BaseModel):
         return v
 
     @model_validator(mode="after")
-    def need_resolution(self):
+    def check_rest(self):
+        if not self.ci.strip():
+            raise ValueError("Configuration item (service name) is required")
+        if not self.assignee.strip():
+            raise ValueError("Assigned To is required")
         if self.state == "resolved" and not (self.root_cause.strip() and self.fix.strip()):
             raise ValueError("Root cause and fix are required when resolving")
         return self
-
 
 class ShiftIn(BaseModel):
     rows: list[Row]

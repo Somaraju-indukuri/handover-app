@@ -51,7 +51,8 @@ def _render(data):
             parts.append("<p>No entries yet.</p>")
             continue
         parts.append("<table><tbody><tr><th>Priority</th><th>Incident Number</th>"
-                     "<th>Current Status</th><th>Next Action</th></tr>")
+                     "<th>Configuration Item</th><th>Current Status</th>"
+                     "<th>Next Action</th><th>Assigned To</th></tr>")
         for r in rows:
             status = _cell(r["status"])
             if r["state"] == "resolved":
@@ -59,12 +60,12 @@ def _render(data):
                            f"<strong>Root cause:</strong> {_cell(r['root_cause'])}<br/>"
                            f"<strong>Fix:</strong> {_cell(r['fix'])}")
             parts.append(f"<tr><td>{_cell(r['priority'])}</td><td>{_cell(r['incident'])}</td>"
-                         f"<td>{status}</td><td>{_cell(r['next_action'])}</td></tr>")
+                         f"<td>{_cell(r.get('ci'))}</td><td>{status}</td>"
+                         f"<td>{_cell(r['next_action'])}</td><td>{_cell(r.get('assignee'))}</td></tr>")
         parts.append("</tbody></table>")
     return "".join(parts)
 
 
-# ---------- low-level Confluence helpers ----------
 
 def _find_page(day):
     r = requests.get(f"{BASE}/rest/api/content",
@@ -100,7 +101,6 @@ def _get_data(page_id):
 
 
 def _write(page_id, title, page_version, data, prop_version):
-    # data property first (source of truth), page body second
     if prop_version == 0:
         r = requests.post(f"{BASE}/rest/api/content/{page_id}/property",
                           json={"key": PROP, "value": data}, auth=AUTH)
@@ -131,7 +131,6 @@ def _add_labels(page_id, rows):
     requests.post(f"{BASE}/rest/api/content/{page_id}/label", json=labels, auth=AUTH)
 
 
-# ---------- shift logic ----------
 
 def load_day(day):
     page = _find_page(day)
@@ -183,7 +182,6 @@ def save_shift(day, shift, rows):
     raise Conflict()
 
 
-# ---------- search (unchanged idea) ----------
 
 def search_handovers(q=None, label=None, limit=10):
     clauses = [f"ancestor = {PARENT}", "type = page"]
