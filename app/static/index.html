@@ -73,6 +73,8 @@
         <span id="count" class="muted"></span>
         <span class="spacer"></span>
         <span id="dirty">Unsaved changes</span>
+        <button onclick="pull()">Pull from ServiceNow</button>
+        <button onclick="copySummary()">Copy summary</button>
         <button onclick="addRow()">+ Add incident</button>
         <button class="primary" onclick="save()">Save (Ctrl+S)</button>
       </div>
@@ -97,7 +99,7 @@
           <tbody id="tbody"></tbody>
         </table>
       </div>
-      <div id="empty" class="empty" style="display:none">No incidents for this shift. Click "+ Add incident".</div>
+      <div id="empty" class="empty" style="display:none">No incidents for this shift. Click "Pull from ServiceNow" or "+ Add incident".</div>
     </div>
 
     <div class="panel">
@@ -183,6 +185,45 @@ function addRow() {
   render();
 }
 
+function copySummary() {
+  const open = rows.filter(r => r.state !== "resolved");
+  const lines = [`Handover ${$("day").value} ${$("shift").value}: ${open.length} open`];
+  open.forEach(r => lines.push(
+    `${r.priority} ${r.incident} [${r.ci}] ${r.status} | Next: ${r.next_action || "-"} | Owner: ${r.assignee}`));
+  navigator.clipboard.writeText(lines.join("\n")).then(
+    () => setMsg("Summary copied.", "ok"),
+    () => setMsg("Could not copy, the browser blocked clipboard access.", "err"));
+}
+
+async function pull() {
+  setMsg("Pulling from ServiceNow...");
+  let r, data;
+  try {
+    r = await fetch("/pull");
+    data = await r.json();
+  } catch (e) {
+    setMsg("Pull failed. Is the server running?", "err");
+    return;
+  }
+  if (!r.ok) { setMsg(data.detail || "Pull failed (" + r.status + ")", "err"); return; }
+
+  let added = 0, updated = 0;
+  for (const t of data) {
+    const existing = rows.find(x => x.incident.trim().toUpperCase() === t.incident);
+    if (existing) {
+      let changed = false;
+      if (t.priority && existing.priority !== t.priority) { existing.priority = t.priority; changed = true; }
+      if (t.assignee && existing.assignee !== t.assignee) { existing.assignee = t.assignee; changed = true; }
+      if (changed) updated++;
+    } else {
+      rows.push(t);
+      added++;
+    }
+  }
+  if (added || updated) { markDirty(); render(); }
+  setMsg(`Pulled ${data.length} active tickets: ${added} new, ${updated} updated. Add the next actions, then Save.`, "ok");
+}
+
 function render() {
   const tb = $("tbody");
   tb.replaceChildren();
@@ -215,6 +256,14 @@ function render() {
                              oninput: e => r.assignee = e.target.value});
 
     const actions = el("td", {className: "actions"});
+    actions.append(el("button", {
+      textContent: "History",
+      onclick: () => {
+        if (!r.ci.trim()) return;
+        $("q").value = r.ci.trim();
+        search();
+        $("results").scrollIntoView({behavior: "smooth"});
+      }}));
     actions.append(el("button", {
       textContent: resolved ? "Reopen" : "Resolve",
       onclick: () => { r.state = resolved ? "open" : "resolved"; markDirty(); render(); }}));

@@ -1,6 +1,7 @@
 import re
 from datetime import date
 from pathlib import Path
+from app.servicenow import pull_incidents
 from typing import Literal
 from app.confluence import (SHIFTS, Conflict, get_shift, save_shift,
                             search_handovers, search_incidents, get_handover)
@@ -82,6 +83,17 @@ def read_shift(day: str, shift: str):
     except requests.HTTPError:
         raise HTTPException(502, "Confluence error")
 
+@app.get("/pull")
+def pull():
+    try:
+        return pull_incidents()
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else "?"
+        raise HTTPException(502, f"ServiceNow returned {code}")
+    except requests.RequestException:
+        raise HTTPException(502, "Could not reach ServiceNow")
 
 @app.put("/shift/{day}/{shift}")
 def write_shift(day: str, shift: str, body: ShiftIn):
