@@ -1,58 +1,19 @@
-import re
 from datetime import date
 from pathlib import Path
-from typing import Literal
 
 import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, field_validator, model_validator
 
 from app.confluence import (SHIFTS, Conflict, get_shift, save_shift,
                             search_handovers, get_handover)
+from app.models import ShiftIn
+from app.service_now import (ServiceNowAuthError, ServiceNowConfigurationError,
+                             ServiceNowDataError)
+from app.sync import ConfluenceSaveError, sync_shift
 
 app = FastAPI(title="Handover App")
 STATIC = Path(__file__).parent / "static"
-
-
-class Row(BaseModel):
-    priority: Literal["P1", "P2", "P3", "P4"]
-    incident: str
-    ci: str = ""
-    status: str
-    next_action: str = ""
-    assignee: str = ""
-    state: Literal["open", "resolved"] = "open"
-    root_cause: str = ""
-    fix: str = ""
-
-    @field_validator("incident")
-    @classmethod
-    def check_incident(cls, v):
-        v = v.strip().upper()
-        if not re.fullmatch(r"[A-Z]{3,4}\d{5,10}", v):
-            raise ValueError("Incident number should look like INC0012345")
-        return v
-
-    @model_validator(mode="after")
-    def check_rest(self):
-        if not self.ci.strip():
-            raise ValueError("Configuration item (service name) is required")
-        if not self.assignee.strip():
-            raise ValueError("Assigned To is required")
-        if self.state == "resolved" and not (self.root_cause.strip() and self.fix.strip()):
-            raise ValueError("Root cause and fix are required when resolving")
-        return self
-
-class ShiftIn(BaseModel):
-    rows: list[Row]
-
-    @model_validator(mode="after")
-    def no_duplicates(self):
-        nums = [r.incident for r in self.rows]
-        if len(nums) != len(set(nums)):
-            raise ValueError("Same incident number appears twice in this shift")
-        return self
 
 
 def _day(s):
@@ -90,6 +51,21 @@ def write_shift(day: str, shift: str, body: ShiftIn):
     except requests.HTTPError:
         raise HTTPException(502, "Confluence error")
     return {"ok": True}
+
+
+@app.post("/shift/{day}/{shift}/sync/service-now")
+def sync_service_now(day: str, shift: str):
+    try:
+        count = sync_shift(_day(day), _shift(shift))
+    except ServiceNowConfigurationError as exc:
+        raise HTTPException(503, str(exc))
+    except (ServiceNowAuthError, ServiceNowDataError, ConfluenceSaveError) as exc:
+        raise HTTPException(502, str(exc))
+    except Conflict:
+        raise HTTPException(409, "Someone else saved at the same time, reload and try again")
+    except requests.RequestException:
+        raise HTTPException(502, "Could not retrieve incidents from ServiceNow")
+    return {"ok": True, "count": count}
 
 
 @app.get("/handover")

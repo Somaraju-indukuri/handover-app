@@ -35,6 +35,7 @@
       </select>
     </label>
     <button onclick="addRow()">+ Add incident</button>
+    <button id="sync-button" onclick="syncServiceNow()">Import from ServiceNow</button>
     <button onclick="save()"><b>Save</b></button>
   </div>
 
@@ -193,6 +194,31 @@ async function save() {
     setMsg(rowNo + d.msg.replace("Value error, ", ""), true);
   } else {
     setMsg("Error: " + (data.detail || r.status), true);
+  }
+}
+
+async function syncServiceNow() {
+  if (!confirm("Import active ServiceNow incidents and replace this shift's entries?")) return;
+  const button = $("sync-button");
+  button.disabled = true;
+  setMsg("Importing incidents from ServiceNow...");
+  try {
+    const r = await fetch(
+      `/shift/${$("day").value}/${$("shift").value}/sync/service-now`,
+      {method: "POST"}
+    );
+    const data = await r.json();
+    if (!r.ok) {
+      const detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+      setMsg("Import failed: " + (detail || r.status), true);
+      return;
+    }
+    await load();
+    setMsg(`Imported ${data.count} incident${data.count === 1 ? "" : "s"} and saved to Confluence.`);
+  } catch (error) {
+    setMsg("Import failed: " + error.message, true);
+  } finally {
+    button.disabled = false;
   }
 }
 

@@ -8,6 +8,7 @@ PARENT = os.environ["CONF_PARENT_ID"]
 
 PROP = "handover"
 SHIFTS = ["Morning", "Afternoon", "Night"]
+TIMEOUT = 20      # seconds per Confluence request
 TITLE_FMT = "%B %d %Y"   # "November 30 2026" -> change to match your page titles
 
 
@@ -71,7 +72,7 @@ def _find_page(day):
     r = requests.get(f"{BASE}/rest/api/content",
                      params={"spaceKey": SPACE, "title": _title(day),
                              "type": "page", "expand": "version"},
-                     auth=AUTH)
+                     auth=AUTH, timeout=TIMEOUT)
     r.raise_for_status()
     res = r.json()["results"]
     return res[0] if res else None
@@ -85,14 +86,14 @@ def _create_page(day):
         "ancestors": [{"id": PARENT}],
         "body": {"storage": {"value": _render(_empty(day)), "representation": "storage"}},
     }
-    r = requests.post(f"{BASE}/rest/api/content", json=payload, auth=AUTH)
+    r = requests.post(f"{BASE}/rest/api/content", json=payload, auth=AUTH, timeout=TIMEOUT)
     r.raise_for_status()
     return r.json()
 
 
 def _get_data(page_id):
     """Returns (data, property_version). (None, 0) if the page has no data yet."""
-    r = requests.get(f"{BASE}/rest/api/content/{page_id}/property/{PROP}", auth=AUTH)
+    r = requests.get(f"{BASE}/rest/api/content/{page_id}/property/{PROP}", auth=AUTH, timeout=TIMEOUT)
     if r.status_code == 404:
         return None, 0
     r.raise_for_status()
@@ -103,11 +104,11 @@ def _get_data(page_id):
 def _write(page_id, title, page_version, data, prop_version):
     if prop_version == 0:
         r = requests.post(f"{BASE}/rest/api/content/{page_id}/property",
-                          json={"key": PROP, "value": data}, auth=AUTH)
+                          json={"key": PROP, "value": data}, auth=AUTH, timeout=TIMEOUT)
     else:
         r = requests.put(f"{BASE}/rest/api/content/{page_id}/property/{PROP}",
                          json={"key": PROP, "value": data,
-                               "version": {"number": prop_version + 1}}, auth=AUTH)
+                               "version": {"number": prop_version + 1}}, auth=AUTH, timeout=TIMEOUT)
     if r.status_code == 409:
         raise Conflict()
     r.raise_for_status()
@@ -119,7 +120,7 @@ def _write(page_id, title, page_version, data, prop_version):
         "version": {"number": page_version + 1},
         "body": {"storage": {"value": _render(data), "representation": "storage"}},
     }
-    r = requests.put(f"{BASE}/rest/api/content/{page_id}", json=body, auth=AUTH)
+    r = requests.put(f"{BASE}/rest/api/content/{page_id}", json=body, auth=AUTH, timeout=TIMEOUT)
     if r.status_code == 409:
         raise Conflict()
     r.raise_for_status()
@@ -128,7 +129,7 @@ def _write(page_id, title, page_version, data, prop_version):
 def _add_labels(page_id, rows):
     names = {"handover-day"} | {_label(r["incident"]) for r in rows}
     labels = [{"prefix": "global", "name": n} for n in names if n]
-    requests.post(f"{BASE}/rest/api/content/{page_id}/label", json=labels, auth=AUTH)
+    requests.post(f"{BASE}/rest/api/content/{page_id}/label", json=labels, auth=AUTH, timeout=TIMEOUT)
 
 
 
@@ -194,7 +195,7 @@ def search_handovers(q=None, label=None, limit=10):
 
     r = requests.get(f"{BASE}/rest/api/content/search",
                      params={"cql": cql, "limit": limit, "expand": "body.storage"},
-                     auth=AUTH)
+                     auth=AUTH, timeout=TIMEOUT)
     r.raise_for_status()
     return [
         {"id": p["id"], "title": p["title"],
@@ -206,6 +207,6 @@ def search_handovers(q=None, label=None, limit=10):
 
 def get_handover(page_id):
     r = requests.get(f"{BASE}/rest/api/content/{page_id}",
-                     params={"expand": "body.storage,metadata.labels"}, auth=AUTH)
+                     params={"expand": "body.storage,metadata.labels"}, auth=AUTH, timeout=TIMEOUT)
     r.raise_for_status()
     return r.json()
