@@ -2,3 +2,5 @@ fastapi
 uvicorn
 requests
 httpx
+tzdata
+python-dotenv

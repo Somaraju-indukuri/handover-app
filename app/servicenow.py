@@ -19,7 +19,7 @@ Settings (Codespaces secrets / environment variables):
 import os
 import time
 from datetime import datetime
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 
@@ -54,6 +54,14 @@ class ServiceNowError(RuntimeError):
     """Configuration or response problem, shown to the user as a 503."""
 
 
+def _zone(var, default):
+    name = os.environ.get(var, default).strip() or default
+    try:
+        return ZoneInfo(name)
+    except ZoneInfoNotFoundError:
+        raise ServiceNowError(f"Unknown time zone in {var}: {name} (on Windows, install the tzdata package)")
+
+
 def _cfg():
     missing = [k for k in ("SN_URL", "SN_USER", "SN_PASS") if not os.environ.get(k, "").strip()]
     if missing:
@@ -72,7 +80,7 @@ def _fix_field():
 
 def _sn_time(dt):
     """Aware datetime -> gs.dateGenerate() call in the integration user's time zone."""
-    local = dt.astimezone(ZoneInfo(os.environ.get("SN_TZ", "UTC").strip() or "UTC"))
+    local = dt.astimezone(_zone("SN_TZ", "UTC"))
     return f"javascript:gs.dateGenerate('{local:%Y-%m-%d}','{local:%H:%M:%S}')"
 
 

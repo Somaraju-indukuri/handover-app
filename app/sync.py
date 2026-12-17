@@ -22,7 +22,7 @@ Settings:
 """
 import os
 from datetime import datetime, time, timedelta
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app import confluence as cf
 from app import servicenow as sn
@@ -31,6 +31,14 @@ SN_OWNED = ("priority", "ci", "status", "assignee")
 FLAG = "[Resolved in ServiceNow: add root cause and fix, then mark resolved]"
 NO_CI = "(no CI in ServiceNow)"
 NO_ASSIGNEE = "(unassigned)"
+
+
+def _zone(var, default):
+    name = os.environ.get(var, default).strip() or default
+    try:
+        return ZoneInfo(name)
+    except ZoneInfoNotFoundError:
+        raise ValueError(f"Unknown time zone in {var}: {name} (on Windows, install the tzdata package)")
 
 
 def _hours():
@@ -48,7 +56,7 @@ def _hours():
 
 def shift_window(day, shift):
     """(start, end) as aware datetimes. Night 22-06 on Dec 16 = Dec 16 22:00 -> Dec 17 06:00."""
-    tz = ZoneInfo(os.environ.get("SHIFT_TZ", "Asia/Kolkata").strip() or "Asia/Kolkata")
+    tz = _zone("SHIFT_TZ", "Asia/Kolkata")
     a, b = _hours()[shift]
     start = datetime.combine(day, time(a % 24), tz)
     end = datetime.combine(day, time(b % 24), tz)
