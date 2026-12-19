@@ -166,6 +166,7 @@ def to_row(t):
         "status": _s(t.get("short_description")),
         "next_action": "",
         "assignee": _s(t.get("assigned_to")),
+        "sn_state": _s(t.get("state")),      # New, In Progress, On Hold, Resolved...
         "state": "open",
         "root_cause": _s(t.get(_rca_field())) if resolved else "",
         "fix": _s(t.get(_fix_field())) if resolved else "",

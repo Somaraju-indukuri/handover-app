@@ -66,6 +66,13 @@ def _sorted(rows):
     return sorted(rows, key=lambda r: r["priority"])
 
 
+def _state(r):
+    """Resolved in the app wins, then the ServiceNow state, else Open (hand-typed rows)."""
+    if r.get("state") == "resolved":
+        return "Resolved"
+    return r.get("sn_state") or "Open"
+
+
 def _render(data):
     parts = ["<p><em>Managed by the handover app. Please edit through the app, "
              "manual changes here will be overwritten.</em></p>"]
@@ -75,7 +82,7 @@ def _render(data):
         if not rows:
             parts.append("<p>No entries yet.</p>")
             continue
-        parts.append("<table><tbody><tr><th>Priority</th><th>Incident Number</th>"
+        parts.append("<table><tbody><tr><th>Priority</th><th>Incident Number</th><th>State</th>"
                      "<th>Configuration Item</th><th>Current Status</th>"
                      "<th>Next Action</th><th>Assigned To</th></tr>")
         for r in rows:
@@ -84,7 +91,7 @@ def _render(data):
                 status += (f"<br/><strong>RESOLVED.</strong> "
                            f"<strong>Root cause:</strong> {_cell(r['root_cause'])}<br/>"
                            f"<strong>Fix:</strong> {_cell(r['fix'])}")
-            parts.append(f"<tr><td>{_cell(r['priority'])}</td><td>{_cell(r['incident'])}</td>"
+            parts.append(f"<tr><td>{_cell(r['priority'])}</td><td>{_cell(r['incident'])}</td><td>{_cell(_state(r))}</td>"
                          f"<td>{_cell(r.get('ci'))}</td><td>{status}</td>"
                          f"<td>{_cell(r['next_action'])}</td><td>{_cell(r.get('assignee'))}</td></tr>")
         parts.append("</tbody></table>")

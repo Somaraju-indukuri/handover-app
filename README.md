@@ -67,6 +67,16 @@ curl -X POST -H "X-API-Key: $SYNC_API_KEY" "http://localhost:8000/sync/2026-12-1
 ```
 The response lists what was `added`, `updated`, `resolved` and `flagged`, plus the `page_url`.
 
+### Daily sync at 07:00, 15:00 and 23:00
+`scheduler.py` syncs the shift that just ended: 07:00 the previous day's Night, 15:00 Morning, 23:00 Afternoon
+(times in `SHIFT_TZ`; change them with `SYNC_TIMES`, e.g. `07:00,15:00,23:00`). It reads `.env` itself.
+```
+python scheduler.py             # keeps running, syncs at each time (Ctrl+C to stop)
+python scheduler.py --once      # sync the last finished shift now and exit (for Task Scheduler / cron)
+python scheduler.py --dry-run   # preview only, nothing saved
+```
+It only syncs while the machine is on and the command is running. A failed run is logged and the next run goes ahead.
+
 ## Test without ServiceNow or Confluence
 ```
 python -m tests.smoke

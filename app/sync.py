@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from app import confluence as cf
 from app import servicenow as sn
 
-SN_OWNED = ("priority", "ci", "status", "assignee")
+SN_OWNED = ("priority", "ci", "status", "assignee", "sn_state")
 FLAG = "[Resolved in ServiceNow: add root cause and fix, then mark resolved]"
 NO_CI = "(no CI in ServiceNow)"
 NO_ASSIGNEE = "(unassigned)"

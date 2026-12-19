@@ -26,6 +26,7 @@ class Row(BaseModel):
     status: str
     next_action: str = ""
     assignee: str = ""
+    sn_state: str = ""          # state in ServiceNow (New, In Progress, On Hold...), set by sync
     state: Literal["open", "resolved"] = "open"
     root_cause: str = ""
     fix: str = ""

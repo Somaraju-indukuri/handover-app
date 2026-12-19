@@ -80,9 +80,13 @@ ok("resolved without notes -> open + flagged", rows["INC0010105"]["state"] == "o
    and sync.FLAG in rows["INC0010105"]["status"] and "INC0010105" in j["flagged"])
 ok("blank CI / assignee filled", rows["INC0010103"]["ci"] == sync.NO_CI
    and rows["INC0010103"]["assignee"] == sync.NO_ASSIGNEE)
+ok("ServiceNow state stored", rows["INC0010101"]["sn_state"] == fsn.INCIDENTS[0]["state"]
+   and rows["INC0010105"]["sn_state"] == "Resolved")
 ok("no internal fields stored", all("snow_resolved" not in r for r in rows.values()))
 pid = next(iter(fc.PAGES))
 ok("page body has the table", "INC0010101" in fc.PAGES[pid]["body"] and "RESOLVED" in fc.PAGES[pid]["body"])
+ok("page shows State column", "<th>State</th>" in fc.PAGES[pid]["body"]
+   and f"<td>{fsn.INCIDENTS[0]['state']}</td>" in fc.PAGES[pid]["body"])
 ok("incident labels set", {"handover-day", "inc0010101"} <= fc.LABELS[pid])
 q = [x[0] for x in fsn.CALLS]
 ok("group filter and resolved-window query sent", any("assignment_group.name=App Support" in x for x in q)
@@ -98,10 +102,12 @@ for r in rows.values():
 edited.append({"priority": "P3", "incident": "CHG0040001", "ci": "Firewall", "status": "Rule change tonight",
                "next_action": "Watch alerts", "assignee": "Soma", "state": "open", "root_cause": "", "fix": ""})
 ok("app save of synced rows passes validation", c.put(f"/shift/{DAY}/Morning", json={"rows": edited}).status_code == 200)
+ok("app save keeps ServiceNow state", saved("Morning")["INC0010102"]["sn_state"] == fsn.INCIDENTS[1]["state"])
 
 # ---- ServiceNow changes, second sync
 fsn.INCIDENTS[0]["priority"] = "2 - High"
 fsn.INCIDENTS[0]["short_description"] = "Portal login timeouts, vendor engaged"
+fsn.INCIDENTS[1]["state"] = "On Hold"
 fsn.INCIDENTS[4].update(close_code="Plugin incompatible", close_notes="Rolled back plugin")
 fsn.INCIDENTS.append(inc("INC0010106", "2 - High", "VPN drops", "VPN", "Ravi Kumar"))
 
@@ -117,6 +123,7 @@ ok("second sync succeeds", r.status_code == 200)
 ok("new incident added", j["added"] == ["INC0010106"] and "INC0010106" in rows)
 ok("priority and status refreshed", rows["INC0010101"]["priority"] == "P2"
    and rows["INC0010101"]["status"] == "Portal login timeouts, vendor engaged")
+ok("ServiceNow state refreshed", rows["INC0010102"]["sn_state"] == "On Hold")
 ok("next action typed by a person kept", rows["INC0010101"]["next_action"] == "Check IdP logs with vendor")
 ok("flagged row resolved once notes arrive", rows["INC0010105"]["state"] == "resolved"
    and sync.FLAG not in rows["INC0010105"]["status"] and j["resolved"] == ["INC0010105"])

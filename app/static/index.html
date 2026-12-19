@@ -53,6 +53,7 @@
     .tag { border-radius: 3px; padding: 1px 7px; font-size: 12px; font-weight: 600; }
     .tag.ok { background: #abf5d1; color: #006644; }
     .tag.open { background: #deebff; color: #0747a6; }
+    .sn-state { margin-top: 4px; }
     .line { margin: 3px 0; }
     .line b { color: var(--muted); font-weight: 600; }
     .result a { color: var(--blue); text-decoration: none; }
@@ -271,7 +272,10 @@ function render() {
     actions.append(el("button", {textContent: "Delete",
       onclick: () => { rows.splice(i, 1); markDirty(); render(); }}));
 
-    tr.append(el("td", {}, pri), el("td", {}, inc), el("td", {}, ci),
+    const stateTag = el("span", {className: "tag " + (resolved ? "ok" : "open"),
+                                 textContent: resolved ? "Resolved" : (r.sn_state || "Open"),
+                                 title: "State in ServiceNow"});
+    tr.append(el("td", {}, pri), el("td", {}, inc, el("div", {className: "sn-state"}, stateTag)), el("td", {}, ci),
               el("td", {}, st), el("td", {}, na), el("td", {}, asg), actions);
     tb.append(tr);
 
